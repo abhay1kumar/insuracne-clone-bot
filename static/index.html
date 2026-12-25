@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insurance voice assistant</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f4f6,#141518);--panel:light-dark(#fff,#1e2024);--ink:light-dark(#16181d,#eceef1);--mute:light-dark(#5d636e,#9aa1ad);--line:light-dark(#d9dce1,#353840);--acc:#2457c5;--ok:#1d7a4d;--warn:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 10px}.sub,.mute{color:var(--mute);font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:18px 22px 60px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.stack{display:flex;flex-direction:column;gap:14px}
+select,input,button{font:inherit;color:var(--ink)}select,input{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+button{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button.primary{background:var(--ok);border-color:var(--ok);color:#fff}button.stop{background:var(--warn);border-color:var(--warn);color:#fff}
+button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row input{flex:1 1 220px}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px;font-weight:600}
+.s-listening{background:#dcefe4;color:#11492c}.s-thinking{background:#fbe8cf;color:#6b3d05}.s-speaking{background:#e1e8f8;color:#1f3a7a}.s-ended,.s-transferring{background:#f8dad7;color:#7a1610}
+.meter{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}.meter div{height:100%;width:0;background:var(--ok);transition:width 60ms}
+.log{height:380px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.msg{padding:8px 12px;border-radius:10px;max-width:88%;white-space:pre-wrap}.caller{align-self:flex-end;background:light-dark(#dcefe4,#1d3a2b)}.bot{align-self:flex-start;background:light-dark(#eef1f6,#2a2d33)}
+.sys{align-self:center;font-size:12px;color:var(--mute);text-align:center}
+.tag{font-size:11px;color:var(--mute);display:block;margin-top:2px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:500}
+table.users td{text-align:left}table.users tr{cursor:pointer}table.users tr:hover td{background:light-dark(#f1f3f7,#262930)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0;font-size:13px}dt{color:var(--mute)}dd{margin:0}
+.tabs{display:flex;gap:6px;max-width:1200px;margin:0 auto;padding:14px 22px 0}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+main[hidden]{display:none}
+.keypad{display:grid;grid-template-columns:repeat(3,52px);gap:6px}.keypad button{min-height:40px;padding:0;font-size:17px}
+.samples{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.samples button{min-height:30px;font-size:13px;color:var(--mute)}
+pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Consolas,monospace;margin:0;max-height:260px;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Insurance voice assistant</h1><div class="sub">Demo project · all data is fictional · one dialog engine behind voice and chat</div></div>
+  <div class="row">
+    <label class="row">Line <select id="lob"><option value="nwl">Northwind Life</option><option value="bpi">Bluepeak Insurance</option></select></label>
+    <label class="row">Office <select id="office"><option value="open">Open</option><option value="closed">Closed</option><option value="auto">Real schedule</option></select></label>
+    <span class="row" id="voiceCtl">
+      <button id="start" class="primary">Start call</button>
+      <button id="hang" class="stop" disabled>Hang up</button>
+    </span>
+  </div>
+</header>
+<nav class="tabs" role="tablist" aria-label="Channel">
+  <button role="tab" id="tab-voice" aria-controls="panel-voice" aria-selected="true">Voice call</button>
+  <button role="tab" id="tab-chat" aria-controls="panel-chat" aria-selected="false">Chat</button>
+</nav>
+
+<main id="panel-voice" role="tabpanel" aria-labelledby="tab-voice">
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2>Call</h2>
+      <span>Bot state: <span id="state" class="pill">idle</span></span>
+    </div>
+    <div class="mute">Mic level (what the server's voice detector hears)</div>
+    <div class="meter" aria-hidden="true"><div id="level"></div></div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <form id="textform" class="row" style="margin-top:12px">
+      <input id="text" placeholder="Or type what the caller says" autocomplete="off" disabled>
+      <button id="send" disabled>Send</button>
+    </form>
+    <div class="samples" id="samples"></div>
+  </section>
+  <section class="stack">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div style="flex:1">
+          <h2>Pipeline</h2>
+          <dl id="info"><dt>Status</dt><dd>Not connected</dd></dl>
+        </div>
+        <div>
+          <div class="keypad" id="keypad" aria-label="Phone keypad"></div>
+          <div class="mute" id="digits" style="margin-top:6px;min-height:20px"></div>
+        </div>
+      </div>
+      <p class="mute" style="margin:10px 0 0">Use headphones, so the bot doesn't hear itself. Chrome or Edge recommended.</p>
+    </div>
+    <div class="card">
+      <h2>Latency per turn (ms)</h2>
+      <table><thead><tr><th>Turn</th><th>Dialog</th><th>Endpoint</th><th>STT</th><th>Bot</th><th>Voice to voice</th></tr></thead>
+      <tbody id="lat"></tbody></table>
+      <p class="mute" id="latsum" style="margin:8px 0 0">Measured on the server.</p>
+    </div>
+    <div class="card">
+      <h2>Test users <span class="mute">(click to fill in during the call)</span></h2>
+      <table class="users" id="users">
+        <tr><td>Maria Delgado</td><td>March 14 1962</td><td>60601</td><td>1234</td></tr>
+        <tr><td>James Whitaker</td><td>July 6 1955</td><td>73301</td><td>2345</td></tr>
+        <tr><td>Angela Rossi</td><td>February 18 1975</td><td>85001</td><td>7890</td></tr>
+        <tr><td>Linda Okafor</td><td>January 1 1970</td><td>30301</td><td>3456</td></tr>
+        <tr><td>Thomas Brennan</td><td>November 11 1966</td><td>02108</td><td>6789</td></tr>
+        <tr><td>Samuel Ortiz</td><td>December 3 1968</td><td>33101</td><td>4321</td></tr>
+      </table>
+      <p class="mute" style="margin:8px 0 0">Samuel Ortiz is on the Bluepeak line only.</p>
+    </div>
+    <div class="card"><h2>Call summary</h2><pre id="summary" class="mute">Appears when the call ends.</pre></div>
+  </section>
+</main>
+
+<main id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2>Chat</h2>
+      <button id="newchat" type="button">New chat</button>
+    </div>
+    <div class="mute">The same dialog engine as the voice call, as text.</div>
+    <div class="log" id="chatlog" aria-live="polite"></div>
+    <form id="chatform" class="row" style="margin-top:12px">
+      <input id="chattext" placeholder="Type a message" autocomplete="off" maxlength="500">
+      <button id="chatsend" class="primary">Send</button>
+    </form>
+    <div class="samples" id="chatsamples"></div>
+  </section>
+  <section class="card">
+    <h2>Session</h2>
+    <dl id="chatinfo"><dt>Status</dt><dd>Not started</dd></dl>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const SAMPLES = ["What's my premium?", "Claim status", "The one from January", "How do I change my beneficiary?",
+                 "How do I make a payment?", "I want to cancel my policy", "Representative", "Can you repeat that?", "Hold on", "No, that's all"];
+let ws, ctx, micStream, worklet, nextPlay = 0, sources = [], browserTts = false;
+let lastBot = "", rec = null, recWanted = false, botSaid = [], listen = {max_digits: null}, digits = "", digitTimer = null;
+
+function add(logId, kind, text, tag) {
+  const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text;
+  if (tag) { const t = document.createElement("span"); t.className = "tag"; t.textContent = tag; d.append(t); }
+  $(logId).append(d); $(logId).scrollTop = $(logId).scrollHeight;
+}
+const say = (kind, text, tag) => add("log", kind, text, tag);
+function setState(s) { $("state").textContent = s; $("state").className = "pill s-" + s; }
+function setInfo(id, rows) {
+  $(id).innerHTML = "";
+  for (const [k, v] of rows) { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; $(id).append(dt, dd); }
+}
+
+// ---- browser speech recognition (used when the server has no STT key) -------------------
+// Chrome sends this audio to Google's servers: fine for a demo, not for real customer calls.
+function startBrowserStt() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { say("sys", "This browser has no speech recognition. Use Chrome or Edge, or type."); return false; }
+  rec = new SR(); rec.lang = "en-US"; rec.continuous = true; rec.interimResults = false;
+  rec.onresult = ev => {
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      if (!ev.results[i].isFinal) continue;
+      const text = ev.results[i][0].transcript.trim();
+      if (text && !isEcho(text)) sendText(text);
+    }
+  };
+  rec.onerror = ev => { if (ev.error === "not-allowed") say("sys", "Speech recognition blocked: allow the microphone."); };
+  rec.onend = () => { if (recWanted) try { rec.start(); } catch {} };   // Chrome stops after silence: restart
+  recWanted = true; rec.start(); return true;
+}
+function stopBrowserStt() { recWanted = false; try { rec?.stop(); } catch {} rec = null; }
+function isEcho(text) {    // without headphones the recogniser can hear the bot: drop text that repeats it
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  if (!words.length) return true;
+  const bot = new Set(botSaid.join(" ").toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+  return words.length > 2 && words.filter(w => bot.has(w)).length / words.length > 0.7;
+}
+
+// ---- mic capture: resample to 16 kHz PCM16, post 20 ms frames (runs on the audio thread) ---
+const WORKLET = `
+class Mic extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.pos = 0; this.out = new Int16Array(320); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0][0]; if (!ch) return true;
+    for (; this.pos < ch.length; this.pos += this.ratio) {
+      const s = Math.max(-1, Math.min(1, ch[Math.floor(this.pos)]));
+      this.out[this.n++] = s < 0 ? s * 32768 : s * 32767;
+      if (this.n === 320) { this.port.postMessage(this.out.buffer.slice(0)); this.n = 0; }
+    }
+    this.pos -= ch.length;
+    return true;
+  }
+}
+registerProcessor("mic", Mic);`;
+
+async function start() {
+  $("start").disabled = true; $("log").innerHTML = ""; $("lat").innerHTML = "";
+  $("summary").textContent = "Appears when the call ends."; $("latsum").textContent = "Measured on the server.";
+  ctx = new AudioContext();
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
+  } catch (e) { say("sys", "Microphone blocked: " + e.message + ". You can still type or use the keypad."); }
+  if (micStream) {
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: "application/javascript"})));
+    worklet = new AudioWorkletNode(ctx, "mic");
+    ctx.createMediaStreamSource(micStream).connect(worklet);
+    worklet.port.onmessage = e => {
+      if (ws?.readyState === 1) ws.send(e.data);
+      const s = new Int16Array(e.data); let sum = 0; for (const v of s) sum += v * v;
+      const db = 20 * Math.log10(Math.sqrt(sum / s.length) / 32768 + 1e-9);
+      $("level").style.width = Math.max(0, Math.min(100, (db + 70) * 1.6)) + "%";
+    };
+  }
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/voice/call?lob=${$("lob").value}&office=${$("office").value}`);
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = e => typeof e.data === "string" ? onEvent(JSON.parse(e.data)) : play(e.data);
+  ws.onclose = stop;
+  $("hang").disabled = $("text").disabled = $("send").disabled = false;
+  document.querySelectorAll("#keypad button").forEach(b => b.disabled = false);
+}
+
+function play(buf) {             // PCM16 16 kHz from server TTS, queued back to back
+  const s = new Int16Array(buf), b = ctx.createBuffer(1, s.length, 16000), d = b.getChannelData(0);
+  for (let i = 0; i < s.length; i++) d[i] = s[i] / 32768;
+  const src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination);
+  nextPlay = Math.max(nextPlay, ctx.currentTime + 0.02); src.start(nextPlay); nextPlay += b.duration;
+  sources.push(src); src.onended = () => sources = sources.filter(x => x !== src);
+}
+function flush() {               // barge-in: drop everything still queued
+  for (const s of sources) try { s.stop(); } catch {}
+  sources = []; nextPlay = 0; speechSynthesis.cancel();
+}
+
+function onEvent(e) {
+  switch (e.type) {
+    case "hello": {
+      browserTts = e.tts === "browser";
+      const browserStt = e.stt === "none" && startBrowserStt();
+      setInfo("info", [["Call id", e.call_id], ["Line", e.brand],
+        ["Bot", e.mode === "agent" ? "LangGraph agent (Claude)" : "dialog engine (offline)"],
+        ["Speech-to-text", e.stt !== "none" ? e.stt : browserStt ? "browser recognition" : "off (type instead)"],
+        ["Text-to-speech", browserTts ? "browser voice" : e.tts],
+        ["End of turn", e.end_silence_ms + " ms of silence"],
+        ["Barge-in", e.barge_in_ms ? e.barge_in_ms + " ms of speech" : "off"]]);
+      break;
+    }
+    case "state": setState(e.state); break;
+    case "say":
+      botSaid = [...botSaid.slice(-6), e.text];
+      if (browserTts) { const u = new SpeechSynthesisUtterance(e.text); u.lang = "en-US"; u.rate = 1.05; speechSynthesis.speak(u); }
+      break;
+    case "transcript": say("caller", e.text); break;
+    case "reply": lastBot = e.text; say("bot", e.text, e.dialog ? "dialog: " + e.dialog : ""); break;
+    case "listen": listen = e; break;
+    case "clear": flush(); break;
+    case "barge_in": say("sys", `you interrupted the bot (while ${e.during})`); break;
+    case "ignored": say("sys", "ignored: the bot was still talking"); break;
+    case "transfer": say("sys", `📞 transferred to an agent queue: ${e.to} (fictional number)`); break;
+    case "turn_metrics": {
+      const tr = document.createElement("tr");
+      for (const v of [e.turn + (e.interrupted ? " ✂" : "") + (e.carried_over ? " +" : ""), e.dialog, e.endpoint_wait_ms, e.stt_ms, e.agent_ms, e.voice_to_voice_ms]) {
+        const td = document.createElement("td"); td.textContent = v; tr.append(td);
+      }
+      $("lat").append(tr); break;
+    }
+    case "metrics":
+      if (e.latency?.turns) $("latsum").textContent = `p50 ${e.latency.p50_ms} ms · p95 ${e.latency.p95_ms} ms · max ${e.latency.max_ms} ms over ${e.latency.turns} turns`;
+      break;
+    case "summary":
+      $("summary").textContent = (e.text || "No summary.") + "\n\nPath: " + (e.path || []).join(" → ");
+      $("summary").classList.remove("mute"); break;
+    case "hangup": say("sys", "call ended: " + e.reason.replace(/_/g, " ")); break;
+  }
+}
+
+function sendText(t) { if (ws?.readyState === 1 && t.trim()) ws.send(JSON.stringify({type: "text", text: t})); }
+$("textform").onsubmit = ev => { ev.preventDefault(); sendText($("text").value); $("text").value = ""; };
+for (const s of SAMPLES) {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = s;
+  b.onclick = () => sendText(s); $("samples").append(b);
+}
+
+// ---- keypad (DTMF): digits are sent when enough are entered, on #, or after a short pause ----
+function sendDigits() {
+  clearTimeout(digitTimer);
+  if (digits && ws?.readyState === 1) { ws.send(JSON.stringify({type: "dtmf", digits})); say("caller", "⌨ " + digits); }
+  digits = ""; $("digits").textContent = "";
+}
+for (const k of "123456789*0#") {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = k; b.disabled = true;
+  b.onclick = () => {
+    if (k === "#") return sendDigits();
+    if (k === "*") { digits = ""; $("digits").textContent = ""; return; }
+    digits += k; $("digits").textContent = "keypad: " + digits;
+    clearTimeout(digitTimer); digitTimer = setTimeout(sendDigits, 2500);
+    if (listen.max_digits && digits.length >= listen.max_digits) sendDigits();
+  };
+  $("keypad").append(b);
+}
+
+// Click a test user: sends the detail the bot just asked for (date of birth, ZIP, SSN or name).
+$("users").onclick = ev => {
+  const cells = [...(ev.target.closest("tr")?.children || [])].map(td => td.textContent);
+  if (!cells.length) return;
+  const asked = lastBot.toLowerCase();
+  const value = /date of birth/.test(asked) ? cells[1] : /zip/.test(asked) ? cells[2]
+              : /social security|last four/.test(asked) ? cells[3] : cells[0];
+  if (!$("panel-chat").hidden) chatSend(value); else sendText(value);
+};
+
+function stop() {
+  if (ws?.readyState === 1) ws.send(JSON.stringify({type: "hangup"}));
+  stopBrowserStt(); flush(); micStream?.getTracks().forEach(t => t.stop()); ctx?.close();
+  micStream = null; $("level").style.width = "0";
+  $("start").disabled = false; $("hang").disabled = $("text").disabled = $("send").disabled = true;
+  document.querySelectorAll("#keypad button").forEach(b => b.disabled = true);
+  if ($("state").textContent !== "ended") setState("ended");
+}
+$("start").onclick = start; $("hang").onclick = () => ws?.close();
+
+// ---- tabs ------------------------------------------------------------------------------
+function showTab(name) {
+  for (const t of ["voice", "chat"]) { $("tab-" + t).setAttribute("aria-selected", String(t === name)); $("panel-" + t).hidden = t !== name; }
+  $("voiceCtl").hidden = name !== "voice";
+  if (name === "chat") { if (ws?.readyState === 1) ws.close(); if (!chatId) newChat(); $("chattext").focus(); }
+}
+$("tab-voice").onclick = () => showTab("voice");
+$("tab-chat").onclick = () => showTab("chat");
+
+// ---- chat: the REST API, same dialog engine -----------------------------------------------
+let chatId = null;
+async function api(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function chatTurn(t) {
+  lastBot = t.text;
+  add("chatlog", "bot", t.text, t.dialog ? "dialog: " + t.dialog : "");
+  setInfo("chatinfo", [["Session", t.session_id], ["Line", t.lob], ["Path", t.path.join(" → ")], ["Waiting for", t.listen.mode + (t.listen.max_digits ? ` (${t.listen.max_digits} digits)` : "")]]);
+  if (t.action === "transfer") add("chatlog", "sys", `📞 transferred to ${t.transfer_to} (fictional number)`);
+  if (t.action !== "listen") { add("chatlog", "sys", "conversation ended"); chatId = null; }
+}
+async function newChat() {
+  $("chatlog").innerHTML = "";
+  const t = await api("/api/call/start", {lob: $("lob").value, office_mode: $("office").value});
+  chatId = t.session_id; chatTurn(t);
+}
+async function chatSend(text) {
+  text = text.trim(); if (!text) return;
+  if (!chatId) await newChat();
+  add("chatlog", "caller", text); $("chatsend").disabled = true;
+  try { chatTurn(await api(`/api/call/${chatId}/say`, {text})); }
+  catch (e) { add("chatlog", "sys", "error: " + e.message); }
+  finally { $("chatsend").disabled = false; $("chattext").focus(); }
+}
+$("chatform").onsubmit = ev => { ev.preventDefault(); chatSend($("chattext").value); $("chattext").value = ""; };
+$("newchat").onclick = () => newChat();
+for (const s of SAMPLES) {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = s;
+  b.onclick = () => chatSend(s); $("chatsamples").append(b);
+}
+</script>
+</body>
+</html>

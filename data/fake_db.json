@@ -1,0 +1,64 @@
+{
+  "_comment": "ALL DATA IN THIS FILE IS FAKE. Field names mirror the response shapes the original bot consumed.",
+  "people": [
+    {"nameID": "P1001", "firstName": "Maria", "lastName": "Delgado", "dateOfBirth": "19620314", "last4SSN": "1234", "zip": "60601", "companY_CODE": "01", "_scenario": "Active policy, 2 claims (one paid, one in process)"},
+    {"nameID": "P1002", "firstName": "James", "lastName": "Whitaker", "dateOfBirth": "19550706", "last4SSN": "2345", "zip": "73301", "companY_CODE": "01", "_scenario": "Terminated policy (insufficient funds) with 1 received claim"},
+    {"nameID": "P1003", "firstName": "Linda", "lastName": "Okafor", "dateOfBirth": "19700101", "last4SSN": "3456", "zip": "30301", "companY_CODE": "01", "_scenario": "Multiple policies -> transfer"},
+    {"nameID": "P1004", "firstName": "Robert", "lastName": "Chen", "dateOfBirth": "19480922", "last4SSN": "4567", "zip": "94105", "companY_CODE": "01", "_scenario": "Group / special-risk (ACCIDENT) product -> transfer"},
+    {"nameID": "P1005", "firstName": "Patricia", "lastName": "Novak", "dateOfBirth": "19590530", "last4SSN": "5678", "zip": "10001", "companY_CODE": "01", "_scenario": "Life policy -> claim requests transfer"},
+    {"nameID": "P1006", "firstName": "Thomas", "lastName": "Brennan", "dateOfBirth": "19661111", "last4SSN": "6789", "zip": "02108", "companY_CODE": "01", "_scenario": "Suspended policy -> transfer"},
+    {"nameID": "P1007", "firstName": "Angela", "lastName": "Rossi", "dateOfBirth": "19750218", "last4SSN": "7890", "zip": "85001", "companY_CODE": "01", "_scenario": "Active policy, no claims on file"},
+    {"nameID": "P1008", "firstName": "Kevin", "lastName": "Hart", "dateOfBirth": "19800808", "last4SSN": "1111", "zip": "48201", "companY_CODE": "01", "_scenario": "Duplicate profile (same DOB/ZIP/SSN) -> multi-profile transfer"},
+    {"nameID": "P1009", "firstName": "Karen", "lastName": "Hart", "dateOfBirth": "19800808", "last4SSN": "1111", "zip": "48201", "companY_CODE": "01", "_scenario": "Duplicate profile (same DOB/ZIP/SSN) -> multi-profile transfer"},
+    {"nameID": "P2001", "firstName": "Samuel", "lastName": "Ortiz", "dateOfBirth": "19681203", "last4SSN": "4321", "zip": "33101", "companY_CODE": "20", "_scenario": "Second line of business (Bluepeak), active policy, 3 claims"},
+    {"nameID": "P2002", "firstName": "Maria", "lastName": "Delgado", "dateOfBirth": "19620314", "last4SSN": "1234", "zip": "60601", "companY_CODE": "20", "_scenario": "Same person as P1001 but other company - filtered out on the Northwind line"}
+  ],
+  "policies": {
+    "P1001": [{"policy": "NW1004521", "market_Name": "Hospital Indemnity Plus", "plan": "HIP-200", "status": "Active", "issue_Date": "20190415", "paid_To_Date": "20270115", "premium_Amount": 84.5, "premium_Mode": "Monthly", "bill_Day": 15, "method_Of_Payment": "Bank Draft", "product_ID": "HIP", "line_Of_Business": "H"}],
+    "P1002": [{"policy": "NW2007733", "market_Name": "Unknown", "plan": "Cancer Care Basic", "status": "Terminated", "issue_Date": "20160901", "paid_To_Date": "20260601", "premium_Amount": 42.0, "premium_Mode": "Monthly", "bill_Day": 1, "method_Of_Payment": "Bank Draft", "product_ID": "CANCER", "line_Of_Business": "H"}],
+    "P1003": [
+      {"policy": "NW3001001", "market_Name": "Dental Select", "plan": "DS-1", "status": "Active", "issue_Date": "20200110", "paid_To_Date": "20270110", "premium_Amount": 31.25, "premium_Mode": "Monthly", "bill_Day": 10, "method_Of_Payment": "Credit Card", "product_ID": "DENTAL", "line_Of_Business": "H"},
+      {"policy": "NW3001002", "market_Name": "Medicare Supplement Plan G", "plan": "MSG", "status": "Active", "issue_Date": "20210301", "paid_To_Date": "20270301", "premium_Amount": 129.0, "premium_Mode": "Monthly", "bill_Day": 1, "method_Of_Payment": "Bank Draft", "product_ID": "MEDSUPP", "line_Of_Business": "H"}
+    ],
+    "P1004": [{"policy": "NW4000444", "market_Name": "Group Accident", "plan": "GA-10", "status": "Active", "issue_Date": "20180705", "paid_To_Date": "20261205", "premium_Amount": 19.99, "premium_Mode": "Monthly", "bill_Day": 5, "method_Of_Payment": "Payroll Deduction", "product_ID": "ACCIDENT", "line_Of_Business": "H"}],
+    "P1005": [{"policy": "NW5005005", "market_Name": "Final Expense Whole Life", "plan": "FEWL", "status": "Active", "issue_Date": "20150220", "paid_To_Date": "20270220", "premium_Amount": 56.7, "premium_Mode": "Quarterly", "bill_Day": 20, "method_Of_Payment": "Direct Bill", "product_ID": "WHOLELIFE", "line_Of_Business": "L"}],
+    "P1006": [{"policy": "NW6006006", "market_Name": "Short Term Care", "plan": "STC", "status": "Suspended", "issue_Date": "20220812", "paid_To_Date": "20260812", "premium_Amount": 67.0, "premium_Mode": "Monthly", "bill_Day": 12, "method_Of_Payment": "Bank Draft", "product_ID": "STC", "line_Of_Business": "H"}],
+    "P1007": [{"policy": "NW7007007", "market_Name": "Vision Essentials", "plan": "VE", "status": "Active", "issue_Date": "20230101", "paid_To_Date": "20270101", "premium_Amount": 12.5, "premium_Mode": "Annual", "bill_Day": 1, "method_Of_Payment": "Credit Card", "product_ID": "VISION", "line_Of_Business": "H"}],
+    "P1008": [{"policy": "NW8008008", "market_Name": "Hospital Indemnity", "plan": "HI", "status": "Active", "issue_Date": "20200606", "paid_To_Date": "20270106", "premium_Amount": 40.0, "premium_Mode": "Monthly", "bill_Day": 6, "method_Of_Payment": "Bank Draft", "product_ID": "HIP", "line_Of_Business": "H"}],
+    "P1009": [{"policy": "NW9009009", "market_Name": "Hospital Indemnity", "plan": "HI", "status": "Active", "issue_Date": "20200606", "paid_To_Date": "20270106", "premium_Amount": 40.0, "premium_Mode": "Monthly", "bill_Day": 6, "method_Of_Payment": "Bank Draft", "product_ID": "HIP", "line_Of_Business": "H"}],
+    "P2001": [{"policy": "BP1200345", "market_Name": "Critical Illness Shield", "plan": "CIS", "status": "Active", "issue_Date": "20170918", "paid_To_Date": "20270318", "premium_Amount": 105.0, "premium_Mode": "Semi-Annual", "bill_Day": 18, "method_Of_Payment": "Bank Draft", "product_ID": "CRIT", "line_Of_Business": "H"}],
+    "P2002": [{"policy": "BP9990001", "market_Name": "Dental Basic", "plan": "DB", "status": "Active", "issue_Date": "20240101", "paid_To_Date": "20270101", "premium_Amount": 22.0, "premium_Mode": "Monthly", "bill_Day": 1, "method_Of_Payment": "Bank Draft", "product_ID": "DENTAL", "line_Of_Business": "H"}]
+  },
+  "claims": {
+    "P1001": [
+      {"claiM_NUMBER": "784512-01", "status": "Processed", "policY_NUMBER": "NW1004521", "claimant": "Maria Delgado", "payee": "Maria Delgado", "servicE_DATE_START": 20260110, "servicE_DATE_END": 20260114, "datE_RECEIVED": 20260120, "paymenT_DATE": 20260205, "paymenT_AMT": 405.0},
+      {"claiM_NUMBER": "791133-01", "status": "In Process", "policY_NUMBER": "NW1004521", "claimant": "Maria Delgado", "payee": "Lakeside Medical Center", "servicE_DATE_START": 20261102, "servicE_DATE_END": 20261102, "datE_RECEIVED": 20261115, "paymenT_DATE": 0, "paymenT_AMT": 0}
+    ],
+    "P1002": [
+      {"claiM_NUMBER": "655001-02", "status": "Received", "policY_NUMBER": "NW2007733", "claimant": "James Whitaker", "payee": "James Whitaker", "servicE_DATE_START": 20260420, "servicE_DATE_END": 20260422, "datE_RECEIVED": 20260505, "paymenT_DATE": 0, "paymenT_AMT": 0}
+    ],
+    "P1003": [{"claiM_NUMBER": "700100-01", "status": "Processed", "policY_NUMBER": "NW3001001", "claimant": "Linda Okafor", "payee": "Linda Okafor", "servicE_DATE_START": 20260301, "servicE_DATE_END": 20260301, "datE_RECEIVED": 20260310, "paymenT_DATE": 20260320, "paymenT_AMT": 120.0}],
+    "P1004": [{"claiM_NUMBER": "710200-01", "status": "Processed", "policY_NUMBER": "NW4000444", "claimant": "Robert Chen", "payee": "Robert Chen", "servicE_DATE_START": 20260515, "servicE_DATE_END": 20260515, "datE_RECEIVED": 20260601, "paymenT_DATE": 20260610, "paymenT_AMT": 750.0}],
+    "P1005": [{"claiM_NUMBER": "720300-01", "status": "Received", "policY_NUMBER": "NW5005005", "claimant": "Patricia Novak", "payee": "Patricia Novak", "servicE_DATE_START": 20261001, "servicE_DATE_END": 20261001, "datE_RECEIVED": 20261010, "paymenT_DATE": 0, "paymenT_AMT": 0}],
+    "P1006": [],
+    "P1007": [],
+    "P2001": [
+      {"claiM_NUMBER": "880011-01", "status": "Processed", "policY_NUMBER": "BP1200345", "claimant": "Samuel Ortiz", "payee": "Samuel Ortiz", "servicE_DATE_START": 20250605, "servicE_DATE_END": 20250609, "datE_RECEIVED": 20250615, "paymenT_DATE": 20250701, "paymenT_AMT": 2500.0},
+      {"claiM_NUMBER": "880452-01", "status": "Processed", "policY_NUMBER": "BP1200345", "claimant": "Samuel Ortiz", "payee": "Samuel Ortiz", "servicE_DATE_START": 20260212, "servicE_DATE_END": 20260212, "datE_RECEIVED": 20260220, "paymenT_DATE": 20260228, "paymenT_AMT": 0},
+      {"claiM_NUMBER": "881990-01", "status": "Received", "policY_NUMBER": "BP1200345", "claimant": "Samuel Ortiz", "payee": "Samuel Ortiz", "servicE_DATE_START": 20261120, "servicE_DATE_END": 20261121, "datE_RECEIVED": 20261201, "paymenT_DATE": 0, "paymenT_AMT": 0}
+    ]
+  },
+  "nsf_payments": {
+    "P1002": [{"return_Reason_CD": "NSFN01", "return_Date": "20260515"}]
+  },
+  "hours_of_operation": [
+    {"dayOfWeek": 0, "startHoop": "0", "endHoop": "0", "timezone": "America/Chicago"},
+    {"dayOfWeek": 1, "startHoop": "700", "endHoop": "1700", "timezone": "America/Chicago"},
+    {"dayOfWeek": 2, "startHoop": "700", "endHoop": "1700", "timezone": "America/Chicago"},
+    {"dayOfWeek": 3, "startHoop": "700", "endHoop": "1700", "timezone": "America/Chicago"},
+    {"dayOfWeek": 4, "startHoop": "700", "endHoop": "1700", "timezone": "America/Chicago"},
+    {"dayOfWeek": 5, "startHoop": "800", "endHoop": "1200", "timezone": "America/Chicago"},
+    {"dayOfWeek": 6, "startHoop": "0", "endHoop": "0", "timezone": "America/Chicago"}
+  ],
+  "call_center": {"status": "open", "agents_available": true}
+}

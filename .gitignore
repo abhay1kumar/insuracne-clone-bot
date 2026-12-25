@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+data/runtime/
+.venv/
+deploy/app.zip
+
+# Notes kept on this machine only (not shared)
+learning/
+*.md
