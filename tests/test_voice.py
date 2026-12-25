@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 from app.voice import audio
 from app.voice.metrics import percentile
 from app.voice.providers import FakeSTT, FakeTTS, NoSTT
-from app.voice.session import CallSession, SessionConfig, split_sentences
-from app.voice.vad import Endpointer
+from app.voice.session import CallSession, SessionConfig, has_words, split_sentences
+from app.voice.vad import Endpointer, periodicity
 
 RNG = np.random.default_rng(7)
 
@@ -24,6 +24,13 @@ def tone(ms: int, amp: int = 8000) -> bytes:
 
 def quiet(ms: int, amp: int = 30) -> bytes:
     return RNG.normal(0, amp, 16000 * ms // 1000).astype("<i2").tobytes()
+
+
+def breath(ms: int, amp: int = 4000) -> bytes:
+    """Loud hiss with no pitch: what a breath or sigh near the mic looks like."""
+    n = 16000 * ms // 1000
+    hiss = np.convolve(RNG.normal(0, amp, n + 40), np.ones(12) / 12, "same")[:n]   # breath is mostly low hiss
+    return hiss.astype("<i2").tobytes()
 
 
 def frames(pcm: bytes):
@@ -62,6 +69,30 @@ def test_vad_adapts_to_loud_background_noise():
     assert events == ["speech_start", "speech_end"]
 
 
+def test_pitch_check_separates_voice_from_breath():
+    assert periodicity(audio.to_array(tone(40))) > 0.9
+    noise = [periodicity(audio.to_array(breath(40))) for _ in range(50)]
+    assert max(noise) < 0.5
+
+
+def test_breath_never_builds_up_barge_in_speech():
+    ep = Endpointer()
+    run_vad(quiet(500), ep)
+    best = 0
+    for f in frames(breath(2000)):
+        ep.process(f)
+        best = max(best, ep.pitched_run_ms)
+    assert best < 200                         # loud, but never the pitched speech barge-in needs
+    run_vad(quiet(300), ep)
+    run_vad(tone(600), ep)
+    assert ep.pitched_run_ms >= 500
+
+
+def test_has_words_ignores_fillers():
+    assert has_words("stop") and has_words("yes") and has_words("um I need a claim")
+    assert not has_words("") and not has_words("um") and not has_words("Hmm, mm-hmm.")
+
+
 def test_split_sentences_and_percentile():
     assert split_sentences("Thank you. Now, please say your ZIP code.") == ["Thank you.", "Now, please say your ZIP code."]
     assert percentile([100, 200, 300, 400], 50) == 200
@@ -79,7 +110,7 @@ class Harness:
         async def send_audio(b):
             self.audio.append(b)
 
-        conf = SessionConfig(tick_s=0.02, browser_ms_per_char=0.5, **cfg)
+        conf = SessionConfig(**{"tick_s": 0.02, "browser_ms_per_char": 0.5, **cfg})
         self.s = CallSession(bot=bot, stt=stt, tts=tts, send_event=send_event, send_audio=send_audio, cfg=conf)
 
     def types(self):
@@ -181,12 +212,13 @@ def test_browser_mode_says_text_for_the_browser_to_speak(bot):
 
 def test_barge_in_while_speaking_flushes_audio(bot):
     async def go():
-        h = Harness(bot, FakeSTT(["policy details", "march fourteenth nineteen sixty two"]), FakeTTS(ms_per_char=40))
+        # STT runs twice: the barge-in check ("did they say a word?"), then the whole utterance
+        h = Harness(bot, FakeSTT(["policy", "policy details"]), FakeTTS(ms_per_char=40))
         await h.s.start()
         await h.s.feed_audio(quiet(300))
         await h.until(lambda: h.s.state == "speaking")
-        await h.s.feed_audio(tone(400))              # caller talks over the long greeting
-        assert "clear" in h.types()
+        await h.s.feed_audio(tone(700))              # caller talks over the long greeting
+        await h.until(lambda: "clear" in h.types())
         assert next(e for e in h.events if e["type"] == "barge_in")["during"] == "speaking"
         await h.s.feed_audio(quiet(800))
         await h.until(lambda: any("date of birth" in r for r in h.replies()))
@@ -206,6 +238,63 @@ def test_backchannel_does_not_interrupt(bot):
     run(go())
 
 
+def test_breathing_does_not_interrupt(bot):
+    async def go():
+        stt = FakeSTT(["should not be called"])
+        h = Harness(bot, stt, FakeTTS(ms_per_char=40))
+        await h.s.start()
+        await h.s.feed_audio(quiet(300))
+        await h.until(lambda: h.s.state == "speaking")
+        await h.s.feed_audio(breath(1500) + quiet(300) + breath(1500))   # two long breaths
+        await asyncio.sleep(0.05)
+        assert "clear" not in h.types() and "barge_in" not in h.types() and h.s.state == "speaking"
+        assert stt._script == ["should not be called"]          # not even sent to STT
+        await h.s.end("caller_hangup")
+    run(go())
+
+
+def test_voice_without_real_words_does_not_interrupt(bot):
+    async def go():
+        h = Harness(bot, FakeSTT(lambda pcm: "um"), FakeTTS(ms_per_char=40))
+        await h.s.start()
+        await h.s.feed_audio(quiet(300))
+        await h.until(lambda: h.s.state == "speaking")
+        await h.s.feed_audio(tone(700))              # a long "ummm" over the bot
+        await h.until(lambda: any(e.get("reason") == "no_words" for e in h.events))
+        assert "clear" not in h.types() and h.s.state == "speaking"
+        await h.s.end("caller_hangup")
+    run(go())
+
+
+def test_browser_mode_interrupts_on_words_only_with_a_voice_on_the_mic(bot):
+    async def go():
+        h = Harness(bot, NoSTT(), tts=None, browser_ms_per_char=40)
+        await h.s.start()
+        await h.s.feed_audio(quiet(300))
+        await h.until(lambda: h.s.state == "speaking")
+        await h.s.feed_audio(tone(700))              # a voice, but no words from the browser yet
+        assert "clear" not in h.types()
+        await h.s.feed_interim("hmm")                # filler: ignored
+        assert "clear" not in h.types()
+        await h.s.feed_interim("I need")             # real words + a voice on the mic: interrupt
+        assert "clear" in h.types() and h.s.state == "listening"
+        await h.s.end("caller_hangup")
+    run(go())
+
+
+def test_browser_mode_ignores_words_with_no_voice_on_the_mic(bot):
+    async def go():
+        h = Harness(bot, NoSTT(), tts=None, browser_ms_per_char=40)
+        await h.s.start()
+        await h.s.feed_audio(quiet(300) + breath(1000))   # only breathing on the mic
+        await h.until(lambda: h.s.state == "speaking")
+        await h.s.feed_interim("hello there")             # e.g. the recogniser heard the bot's echo
+        assert "clear" not in h.types()
+        assert any(e.get("reason") == "no_voice_on_mic" for e in h.events)
+        await h.s.end("caller_hangup")
+    run(go())
+
+
 def test_carry_over_merges_a_paused_answer(bot):
     """Caller pauses mid-answer ("march fourteenth ... nineteen sixty two"); we start transcribing;
     they continue. The audio of both parts is merged and answers the SAME question."""
@@ -219,7 +308,7 @@ def test_carry_over_merges_a_paused_answer(bot):
         await h.answered(2)                          # bot asked for the date of birth
         await h.speak()                              # first half -> STT is slow (thinking)...
         await h.until(lambda: h.s.state == "thinking")
-        await h.s.feed_audio(tone(400))              # ...caller continues: barge-in during thinking
+        await h.s.feed_audio(tone(700))              # ...caller continues: barge-in during thinking
         assert any(e["type"] == "barge_in" and e["during"] == "thinking" for e in h.events)
         await h.s.feed_audio(quiet(800))
         await h.until(lambda: any(e["type"] == "turn_metrics" and e["carried_over"] for e in h.events))

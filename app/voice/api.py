@@ -3,6 +3,7 @@
 WS /voice/call?lob=nwl&office=open
     browser -> server: binary PCM16 16 kHz frames (mic)
                        {"type": "text", "text": "..."}   (browser speech recognition or typing)
+                       {"type": "interim", "text": "..."}  (first words while the caller talks: barge-in)
                        {"type": "dtmf", "digits": "60601"}  (keypad)
                        {"type": "hangup"}
     server -> browser: JSON events (hello, state, say, reply, transcript, clear, listen, ...)
@@ -67,6 +68,8 @@ async def voice_call(ws: WebSocket, lob: str | None = None, office: str | None =
                 data = json.loads(msg["text"])
                 if data.get("type") == "text":
                     await session.feed_text(str(data.get("text", ""))[:500])
+                elif data.get("type") == "interim":
+                    await session.feed_interim(str(data.get("text", ""))[:200])
                 elif data.get("type") == "dtmf":
                     await session.feed_text("".join(ch for ch in str(data.get("digits", "")) if ch.isdigit())[:16])
                 elif data.get("type") == "hangup":

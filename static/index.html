@@ -129,7 +129,7 @@ const $ = id => document.getElementById(id);
 const SAMPLES = ["What's my premium?", "Claim status", "The one from January", "How do I change my beneficiary?",
                  "How do I make a payment?", "I want to cancel my policy", "Representative", "Can you repeat that?", "Hold on", "No, that's all"];
 let ws, ctx, micStream, worklet, nextPlay = 0, sources = [], browserTts = false;
-let lastBot = "", rec = null, recWanted = false, botSaid = [], listen = {max_digits: null}, digits = "", digitTimer = null;
+let lastBot = "", lastInterim = "", rec = null, recWanted = false, botSaid = [], listen = {max_digits: null}, digits = "", digitTimer = null;
 
 function add(logId, kind, text, tag) {
   const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text;
@@ -148,11 +148,18 @@ function setInfo(id, rows) {
 function startBrowserStt() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { say("sys", "This browser has no speech recognition. Use Chrome or Edge, or type."); return false; }
-  rec = new SR(); rec.lang = "en-US"; rec.continuous = true; rec.interimResults = false;
+  rec = new SR(); rec.lang = "en-US"; rec.continuous = true; rec.interimResults = true;
   rec.onresult = ev => {
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
-      if (!ev.results[i].isFinal) continue;
       const text = ev.results[i][0].transcript.trim();
+      if (!ev.results[i].isFinal) {
+        // first words while the caller is still talking: the server decides whether to interrupt
+        if (text && text !== lastInterim && !isEchoInterim(text) && ws?.readyState === 1)
+          ws.send(JSON.stringify({type: "interim", text}));
+        lastInterim = text;
+        continue;
+      }
+      lastInterim = "";
       if (text && !isEcho(text)) sendText(text);
     }
   };
@@ -161,6 +168,11 @@ function startBrowserStt() {
   recWanted = true; rec.start(); return true;
 }
 function stopBrowserStt() { recWanted = false; try { rec?.stop(); } catch {} rec = null; }
+function isEchoInterim(text) {   // stricter for a few words: drop them if the bot just said every one
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const bot = new Set(botSaid.slice(-2).join(" ").toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+  return !words.length || words.every(w => bot.has(w));
+}
 function isEcho(text) {    // without headphones the recogniser can hear the bot: drop text that repeats it
   const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
   if (!words.length) return true;

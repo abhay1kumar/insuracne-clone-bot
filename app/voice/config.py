@@ -16,5 +16,5 @@ class VoiceSettings:
 
     end_silence_ms: int = 700   # silence that ends the caller's turn (IVR callers pause while reading numbers)
     barge_in: bool = True       # caller may talk over the bot
-    barge_in_ms: int = 250      # speech needed to interrupt; shorter sounds ("ok", "mm-hmm") are ignored
+    barge_in_ms: int = 500      # pitched speech before the bot checks for words; breaths and "mm-hmm" stay below
     max_call_s: float = 900.0

@@ -11,14 +11,23 @@
     |                  v                                         |
     |               speaking -- caller heard it -----------------+
     |                  |
-    +-- barge-in ------+  caller talks for >= barge_in_ms while the bot thinks or speaks:
-                          stop, tell the browser to drop queued audio ("clear"), listen.
+    +-- barge-in ------+  the caller talks over the bot: stop, tell the browser to drop
+                          queued audio ("clear"), listen. See "Barge-in" below.
 
     any state -> transferring (agent transfer) -> ended
     any state -> ended (bot hangs up, caller hangs up, max duration)
 
+Barge-in (interrupting the bot) has to ignore breaths, sighs, coughs and the bot's own echo:
+- Only *pitched* audio counts (a voice has a pitch, a breath is hiss: see vad.py), and it must
+  last `barge_in_ms` (500 ms), so "mm-hmm" and coughs are ignored too.
+- While the bot is *speaking*, that is still not enough: the audio so far goes to STT, and the
+  bot stops only if it contains a real word (not "um" or "hmm"). Costs ~300 ms; a breath can
+  never cut the bot off.
+- Browser mode (no server STT): the browser's recogniser sends its first words ("interim"),
+  and the bot stops only if the server also heard a voice on the mic at the same time.
+- While the bot is *thinking*, nothing is playing, so pitched speech alone interrupts (fast).
+
 Design notes:
-- Short sounds while the bot talks ("ok", "mm-hmm", a cough) are backchannels: ignored.
 - If the caller pauses mid-answer ("March fourteenth ... nineteen sixty two"), we may already
   be thinking when they continue. We cancel and merge both parts ("carry-over"). The dialog
   state is rolled back to before the cancelled turn, so the merged answer goes to the same
@@ -53,7 +62,9 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class SessionConfig:
     allow_barge_in: bool = True
-    barge_in_ms: int = 250
+    barge_in_ms: int = 500                # pitched speech needed before barge-in is considered
+    voice_seen_ms: int = 200              # browser mode: pitched speech that proves the mic heard a voice
+    voice_recent_s: float = 2.0
     max_call_s: float = 900.0
     browser_ms_per_char: float = 60.0     # speaking-rate estimate when the browser does TTS
     tick_s: float = 0.25
@@ -90,6 +101,10 @@ class CallSession:
         self._carry_text = ""
         self._playback_until = 0.0
         self._closing = False
+        self._confirm_task: asyncio.Task | None = None   # "did the caller say a word?" check
+        self._next_confirm_ms = self.cfg.barge_in_ms
+        self._pending_pcm = b""                          # an utterance that ended during that check
+        self._voice_seen_at = -1e9
         self._turn_no = 0
         self._started = self._last_activity = clock()
 
@@ -128,12 +143,22 @@ class CallSession:
         self._last_activity = self.clock()
         self._turn_task = asyncio.create_task(self._run_turn(b"", self.clock(), typed=text.strip()))
 
+    async def feed_interim(self, text: str) -> None:
+        """Browser mode: the recogniser's first words while the caller is still talking.
+        Interrupts the bot only if they are real words and the mic really heard a voice."""
+        if self.ended or not (self.cfg.allow_barge_in and self._bot_busy()) or not has_words(text):
+            return
+        if self.clock() - self._voice_seen_at > self.cfg.voice_recent_s:
+            await self._emit({"type": "ignored", "reason": "no_voice_on_mic"})
+            return
+        await self._barge_in()
+
     async def end(self, reason: str) -> None:
         if self.ended:
             return
         self.ended = True
         me = asyncio.current_task()
-        for t in (self._turn_task, self._watchdog):
+        for t in (self._turn_task, self._watchdog, self._confirm_task):
             if t and t is not me and not t.done():
                 t.cancel()
         summary = None
@@ -160,16 +185,55 @@ class CallSession:
         now = self.clock()
         if "speech_start" in events:
             self._last_activity = now
-        if self.cfg.allow_barge_in and self._bot_busy() and self.endpointer.voiced_run_ms >= self.cfg.barge_in_ms:
-            await self._barge_in()
+        run = self.endpointer.pitched_run_ms
+        if run == 0:
+            self._next_confirm_ms = self.cfg.barge_in_ms
+        elif run >= self.cfg.voice_seen_ms:
+            self._voice_seen_at = now
+        if self.cfg.allow_barge_in and self._bot_busy() and run >= self.cfg.barge_in_ms:
+            if self.state == "thinking":
+                await self._barge_in()          # nothing is playing: pitched speech is enough
+            elif self.stt.name != "none" and not self._confirming() and run >= self._next_confirm_ms:
+                # speaking: interrupt only if STT finds a real word (checked again every barge_in_ms)
+                self._next_confirm_ms = run + self.cfg.barge_in_ms
+                self._confirm_task = asyncio.create_task(self._confirm_barge(self.endpointer.current_audio()))
+            # browser mode while speaking: wait for the browser's words (feed_interim)
         if "speech_end" in events:
             pcm = self.endpointer.pop_utterance()
             if self._bot_busy() or self._closing or self.state in ("transferring", "ended"):
                 if self._bot_busy():
-                    await self._emit({"type": "ignored", "reason": "bot_speaking", "seconds": round(duration_s(pcm), 2)})
+                    if self._confirming():
+                        self._pending_pcm = pcm     # keep it: the check may still decide to interrupt
+                    else:
+                        await self._emit({"type": "ignored", "reason": "bot_speaking",
+                                          "seconds": round(duration_s(pcm), 2)})
                 return
             self._last_activity = now
             self._turn_task = asyncio.create_task(self._run_turn(pcm, now))
+
+    def _confirming(self) -> bool:
+        return self._confirm_task is not None and not self._confirm_task.done()
+
+    async def _confirm_barge(self, pcm: bytes) -> None:
+        """The caller has been talking over the bot for barge_in_ms. Interrupt only if STT hears a word."""
+        try:
+            tr = await self.stt.transcribe(pcm)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("STT failed during the barge-in check")
+            tr = Transcript("")
+        words = has_words(tr.text)
+        pending, self._pending_pcm = self._pending_pcm, b""
+        if self._bot_busy():
+            if not words:
+                await self._emit({"type": "ignored", "reason": "no_words", "seconds": round(duration_s(pcm), 2)})
+                return
+            await self._barge_in()
+        if pending and words and self.state == "listening" and not self._closing:
+            # the caller finished speaking while we were checking: answer what they said
+            self._last_activity = self.clock()
+            self._turn_task = asyncio.create_task(self._run_turn(pending, self.clock()))
 
     async def _barge_in(self) -> None:
         was = self.state
@@ -360,6 +424,16 @@ _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 def split_sentences(text: str) -> list[str]:
     """Speak one sentence at a time, so sentence 1 plays while sentence 2 is synthesised."""
     return [s for s in _SENTENCE_END.split(text or "") if s.strip()]
+
+
+FILLERS = {"um", "umm", "uh", "uhh", "er", "erm", "ah", "ahh", "oh", "hm", "hmm", "mm", "mmm", "mhm",
+           "huh", "uhhuh", "uh-huh", "mm-hmm"}
+
+
+def has_words(text: str | None) -> bool:
+    """True if the text has a real word, not just "um", "hmm" or noise the recogniser guessed at."""
+    words = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", (text or "").lower())
+    return any(w not in FILLERS for w in words)
 
 
 def _ms(seconds: float) -> int:
