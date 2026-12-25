@@ -98,7 +98,7 @@ REBUTTAL_DEFAULT = ("I can connect you to our customer service specialist who ca
 
 
 class Failover(Dialog):
-    """Port of the 'failover handler' dialog."""
+    """Handles every transfer: call-center status, closures, business hours, then the queue."""
     name = "failover"
 
     def s_start(self, ctx: Ctx, d: dict, text):
@@ -184,7 +184,7 @@ class Failover(Dialog):
 
 
 def transfer_queue(ctx: Ctx) -> str:
-    """Port of the 'agent transfer task' queue selection."""
+    """Pick the transfer queue from the intent and the line."""
     s, v = ctx.settings, ctx.vars
     lob = v.get("lob") or ctx.session.lob
     if v.get("intent") == "cancel":
@@ -230,7 +230,7 @@ class NoAgents(Dialog):
 
 
 class CallbackConfirmation(Dialog):
-    """Port of 'callback number confirmation'."""
+    """Confirm the number to call the caller back on."""
     name = "callback"
     MAX_RETRIES = 2
 
@@ -296,7 +296,7 @@ class CallbackConfirmation(Dialog):
 
 
 class Deflection(Dialog):
-    """Port of 'deflectionprocess': text the caller a chat link."""
+    """Deflection: text the caller a chat link."""
     name = "deflection"
 
     def s_start(self, ctx: Ctx, d: dict, text):

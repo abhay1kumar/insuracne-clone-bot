@@ -7,5 +7,4 @@ data/runtime/
 deploy/app.zip
 
 # Notes kept on this machine only (not shared)
-learning/
 *.md
